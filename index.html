@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ecosistema de Amplificación — Minero-Energético</title>
+<style>
+  /* ===== VARIABLES Y RESET ===== */
+  :root {
+    --bg-deep:      #060d1a;
+    --bg-panel:     #0c1a2e;
+    --bg-glass:     rgba(12,26,46,0.85);
+    --border:       rgba(99,179,237,0.12);
+    --text-primary: #e8f4fd;
+    --text-muted:   #7fa8c9;
+    --text-dim:     #3d6080;
+    --accent:       #38bdf8;
+    --accent-glow:  rgba(56,189,248,0.3);
+
+    /* Colores por tipo de actor */
+    --c1: #f59e0b;   /* Empleado / Familiar      */
+    --c2: #34d399;   /* Beneficiaria/o            */
+    --c3: #a78bfa;   /* Promotor                  */
+    --c4: #fb923c;   /* Otros vínculos            */
+    --c5: #94a3b8;   /* No determinado            */
+    --c6: #f472b6;   /* Perfil aliado             */
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: 'Courier New', 'Consolas', monospace;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+  }
+
+  /* ===== HEADER ===== */
+  .header {
+    padding: 1.5rem 1.5rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(6,13,26,0.95) 0%, transparent 100%);
+    position: relative;
+    z-index: 10;
+  }
+  .header-eyebrow {
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.4rem;
+    opacity: 0.8;
+  }
+  .header h3 {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: clamp(1.2rem, 4vw, 2rem);
+    font-weight: 400;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+  .header h3 span { color: var(--accent); }
+  .header p.subtitle {
+    font-size: clamp(0.6rem, 1.8vw, 0.72rem);
+    color: var(--text-muted);
+    margin-top: 0.5rem;
+    line-height: 1.55;
+    opacity: 0.85;
+  }
+
+  /* ===== LEYENDA ===== */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.6rem;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0.9;
+    transition: opacity 0.2s;
+  }
+  .legend-item:hover { opacity: 1; }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ===== NAVEGADOR DE ACTORES CLAVE ===== */
+  .key-actors-nav {
+    padding: 0.6rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap; /* Hace que los botones bajen de línea si no caben */
+    gap: 0.75rem;
+    align-items: center;
+    background: rgba(6,13,26,0.6);
+  }
+
+  .key-actors-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  
+  .key-actor-btn {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 0.35rem 0.7rem;
+    font-family: 'Courier New', monospace;
+    font-size: 0.65rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    white-space: nowrap;
+  }
+  .key-actor-btn:hover, .key-actor-btn.active {
+    background: rgba(251, 191, 36, 0.15);
+    border-color: #fbbf24;
+    color: #fbbf24;
+  }
+  .key-actor-btn span.star { color: #fbbf24; }
+
+  /* ===== CONTENEDOR PRINCIPAL ===== */
+  #main-wrapper {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    position: relative;
+    width: 100%;
+  }
+
+  /* ===== CANVAS SVG ===== */
+  #viz-container {
+    position: relative;
+    flex: 1;
+    min-width: 0; 
+  }
+
+  #orbit-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Líneas de órbita (círculos guía) */
+  .orbit-ring {
+    fill: none;
+    stroke: rgba(99,179,237,0.07);
+    stroke-dasharray: 3 5;
+    pointer-events: none;
+  }
+
+  /* Nodos */
+  .node-group { cursor: pointer; }
+  .node-group .node-body {
+    transition: opacity 0.3s;
+  }
+  .node-group:hover .node-body { opacity: 0.85; }
+
+  /* Anillo rotatorio para Actores Clave */
+  .focus-ring {
+    fill: none;
+    stroke: #fbbf24; 
+    stroke-dasharray: 4 6;
+    stroke-width: 1.5;
+    animation: spin-ring 10s linear infinite;
+    transform-origin: center;
+    transform-box: fill-box;
+    pointer-events: none;
+  }
+  @keyframes spin-ring {
+    100% { transform: rotate(360deg); }
+  }
+
+  /* Etiqueta de nodo */
+  .node-label {
+    font-size: 9px;
+    fill: var(--text-muted);
+    pointer-events: none;
+    text-anchor: middle;
+    dominant-baseline: hanging;
+    font-family: 'Courier New', monospace;
+    letter-spacing: -0.02em;
+  }
+  .node-label.center-label {
+    font-size: 11px;
+    fill: var(--text-primary);
+    font-weight: bold;
+  }
+
+  /* ===== PANEL LATERAL ===== */
+  #side-panel {
+    width: 0;
+    background: var(--bg-panel);
+    border-left: 0px solid var(--border);
+    overflow-y: auto;
+    overflow-x: hidden;
+    height: 100%;
+    max-height: 100%;
+    scrollbar-width: none; /* Ocultar slider Firefox */
+    -ms-overflow-style: none; /* Ocultar slider IE/Edge */
+    transition: width 0.3s ease, border 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    z-index: 20;
+  }
+
+  /* Ocultar slider Chrome/Safari */
+  #side-panel::-webkit-scrollbar {
+    display: none; 
+  }
+
+  #side-panel.visible {
+    width: 320px;
+    border-left: 1px solid var(--border);
+  }
+
+  .panel-content {
+    padding: 2rem 1.5rem;
+    min-width: 320px; 
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  #side-panel.visible .panel-content {
+    opacity: 1;
+    transition-delay: 0.15s;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+    gap: 0.5rem;
+  }
+
+  .card-handle {
+    font-size: clamp(1.1rem, 3vw, 1.3rem);
+    font-family: 'Georgia', serif;
+    color: var(--text-primary);
+    word-break: break-all;
+  }
+  .card-handle span.at { color: var(--accent); }
+
+  .card-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .card-stat .stat-label {
+    font-size: 0.55rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .card-stat .stat-value {
+    font-size: 1.1rem;
+    color: var(--text-primary);
+  }
+
+  .card-tipo {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    border-radius: 4px;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid currentColor;
+    opacity: 0.9;
+  }
+
+  .card-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 1.2rem;
+    padding: 0.2rem;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: color 0.2s;
+  }
+  .card-close:hover { color: var(--text-primary); }
+
+  /* instrucción flotante */
+  #hint {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    font-size: 0.55rem;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    pointer-events: none;
+  }
+
+  /* botón reiniciar */
+  #reset-btn {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: var(--bg-glass);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 0.4rem 0.8rem;
+    font-family: 'Courier New', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    border-radius: 4px;
+    cursor: pointer;
+    z-index: 20;
+    transition: all 0.2s;
+    display: none;
+  }
+  #reset-btn:hover {
+    background: var(--accent);
+    color: var(--bg-deep);
+  }
+  #reset-btn.visible {
+    display: block;
+  }
+
+  /* Spinner de carga */
+  #loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 1rem;
+    background: var(--bg-deep);
+    z-index: 30;
+  }
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading p { font-size: 0.65rem; color: var(--text-dim); letter-spacing: 0.12em; }
+</style>
+</head>
+<body>
+
+<!-- ENCABEZADO -->
+<header class="header">
+  <p class="header-eyebrow">Análisis de Red · Narrativa pro-minera · X / Twitter</p>
+  <h3>Ecosistema de <span>Amplificación</span> del proyecto Quebradona</h3>
+  <p class="subtitle">El tamaño de los nodos muestra su número de publicaciones. Su distancia del centro, qué tan fielmente difundieron mensajes de otro usuario. Las formas de diamante sólo propagan, sin publicar.</p>
+</header>
+
+<!-- LEYENDA -->
+<div class="legend" id="legend-container"></div>
+
+<!-- NAVEGADOR DE ACTORES CLAVE -->
+<div class="key-actors-nav" id="key-actors-container"></div>
+
+<!-- CONTENEDOR PRINCIPAL FLEX -->
+<div id="main-wrapper">
+  
+  <!-- VISUALIZACIÓN -->
+  <div id="viz-container">
+    <div id="loading"><div class="spinner"></div><p>Construyendo el ecosistema…</p></div>
+    <svg id="orbit-svg"></svg>
+    <div id="hint">← tap en un nodo para explorar su red</div>
+    <button id="reset-btn" title="Volver a la vista general">↺ Inicio</button>
+  </div>
+
+  <!-- PANEL LATERAL -->
+  <aside id="side-panel">
+    <div class="panel-content">
+      <div class="panel-header">
+        <div class="card-handle"><span class="at">@</span><span id="card-user"></span></div>
+        <button class="card-close" id="card-close-btn" title="Cerrar Panel">✕</button>
+      </div>
+      
+      <div class="card-stat" style="margin-bottom: 0.5rem;">
+        <span class="stat-label">Tipo de Actor</span>
+        <span class="stat-value"><span id="card-tipo" class="card-tipo"></span></span>
+      </div>
+
+      <!-- Métrica Principal -->
+      <div class="card-stat" id="stat-recv-container">
+        <span class="stat-label">Interacciones Recibidas</span>
+        <span class="stat-value" id="card-recv" style="font-size: 1.8rem; font-weight: bold; color: var(--accent);">—</span>
+      </div>
+
+      <!-- Métricas Ocultables para Actores Clave -->
+      <div class="card-stat" id="stat-posts-container">
+        <span class="stat-label">Tuits propios (Originales)</span>
+        <span class="stat-value" id="card-posts">—</span>
+      </div>
+      <div class="card-stat" id="stat-reach-container">
+        <span class="stat-label">Alcance Total Estimado</span>
+        <span class="stat-value" id="card-reach">—</span>
+      </div>
+
+      <!-- Nueva sección Top 5 (Oculta por defecto) -->
+      <div id="top-diffusers-container" style="display: none; flex-direction: column; gap: 0.5rem; margin-top: 1rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+        <span class="stat-label" style="color: #fbbf24;">Top 5 Mayores Difusores</span>
+        <div id="top-diffusers-list" style="display: flex; flex-direction: column; gap: 0.4rem;"></div>
+      </div>
+
+    </div>
+  </aside>
+
+</div> <!-- fin main-wrapper -->
+
+<!-- D3.js v7 desde CDN -->
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+
+<script>
+const GRAPH_DATA = {"nodes":[{"id":"tatianaruizber1","original_posts":45,"total_reach":343508.0,"tipo_actor":"Beneficiaria/o","interactions_received":77},{"id":"paolaholguin","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":62},{"id":"elianaporr14167","original_posts":31,"total_reach":9486.0,"tipo_actor":"Externo","interactions_received":106},{"id":"hernancadavidma","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":268},{"id":"darcy","original_posts":47,"total_reach":1806936.0,"tipo_actor":"Externo","interactions_received":0},{"id":"mariangelaarga","original_posts":61,"total_reach":392037.0,"tipo_actor":"Empleado / Familiar","interactions_received":268},{"id":"monicasaadex","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":79},{"id":"surez2mara","original_posts":0,"total_reach":0,"tipo_actor":"Otros v\u00ednculos","interactions_received":110},{"id":"madrinan_luis","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":78},{"id":"danielsanin","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":82},{"id":"veronicaaf11","original_posts":2,"total_reach":542.0,"tipo_actor":"Promotor","interactions_received":4},{"id":"natalia73658363","original_posts":0,"total_reach":592.0,"tipo_actor":"Otros v\u00ednculos","interactions_received":0},{"id":"dona_pily2","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":377},{"id":"darcypca","original_posts":0,"total_reach":0,"tipo_actor":"Beneficiaria/o","interactions_received":299},{"id":"gloriabhorquez","original_posts":0,"total_reach":0,"tipo_actor":"Promotor","interactions_received":195},{"id":"dicalaca18","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":123},{"id":"ceciliapos44933","original_posts":1,"total_reach":586.0,"tipo_actor":"No determinado","interactions_received":5},{"id":"camiparispa","original_posts":34,"total_reach":836756.0,"tipo_actor":"No determinado","interactions_received":22},{"id":"danielbricen","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":377},{"id":"elianap_121","original_posts":2,"total_reach":15900.0,"tipo_actor":"Externo","interactions_received":25},{"id":"visionjerico","original_posts":44,"total_reach":138353.0,"tipo_actor":"Perfil aliado","interactions_received":217},{"id":"jericoavanza","original_posts":25,"total_reach":35419.0,"tipo_actor":"Perfil aliado","interactions_received":50},{"id":"mp7717","original_posts":0,"total_reach":12055.0,"tipo_actor":"Empleado / Familiar","interactions_received":0},{"id":"emmanuel_car23","original_posts":25,"total_reach":18568.0,"tipo_actor":"Otros v\u00ednculos","interactions_received":179},{"id":"mineracobreco","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":74},{"id":"rios_galea53853","original_posts":0,"total_reach":0,"tipo_actor":"Promotor","interactions_received":156},{"id":"hildatamayoberm","original_posts":219,"total_reach":273921.0,"tipo_actor":"Empleado / Familiar","interactions_received":334},{"id":"normaelca856","original_posts":59,"total_reach":76220.0,"tipo_actor":"Beneficiaria/o","interactions_received":152},{"id":"carlosf83720878","original_posts":18,"total_reach":20945.0,"tipo_actor":"Otros v\u00ednculos","interactions_received":30},{"id":"fabh98851128","original_posts":0,"total_reach":0,"tipo_actor":"Otros v\u00ednculos","interactions_received":230},{"id":"gloriavasher","original_posts":0,"total_reach":0,"tipo_actor":"Beneficiaria/o","interactions_received":305},{"id":"nancym875","original_posts":192,"total_reach":24221.0,"tipo_actor":"Empleado / Familiar","interactions_received":223},{"id":"kriistina_05","original_posts":25,"total_reach":60306.0,"tipo_actor":"Beneficiaria/o","interactions_received":60},{"id":"aniabello_r","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":361},{"id":"camilopp10","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":236},{"id":"elcolombiano","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":62},{"id":"arcilaerik86831","original_posts":12,"total_reach":1802.0,"tipo_actor":"No determinado","interactions_received":9},{"id":"yanetchaurra","original_posts":2,"total_reach":15029.0,"tipo_actor":"Empleado / Familiar","interactions_received":6},{"id":"veeduriajerico","original_posts":39,"total_reach":6360.0,"tipo_actor":"Perfil aliado","interactions_received":250},{"id":"josemadavilar","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":111},{"id":"juan_espinalr","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":167},{"id":"andreab78281899","original_posts":49,"total_reach":124612.0,"tipo_actor":"Promotor","interactions_received":233},{"id":"pintobrun","original_posts":390,"total_reach":9436228.0,"tipo_actor":"Empleado / Familiar","interactions_received":104},{"id":"adrianaroj69418","original_posts":4,"total_reach":31446.0,"tipo_actor":"Otros v\u00ednculos","interactions_received":8},{"id":"carolin40348729","original_posts":153,"total_reach":124962.0,"tipo_actor":"Empleado / Familiar","interactions_received":370},{"id":"elrepublicano09","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":89},{"id":"dorisbedoya11","original_posts":79,"total_reach":764454.0,"tipo_actor":"Beneficiaria/o","interactions_received":374},{"id":"veronicaarango_","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":63},{"id":"estefanim1998","original_posts":60,"total_reach":8316.0,"tipo_actor":"Otros v\u00ednculos","interactions_received":43},{"id":"criticolombia2","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":127},{"id":"anacristina6425","original_posts":41,"total_reach":3788.0,"tipo_actor":"Promotor","interactions_received":95},{"id":"andresjrendonc","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":178},{"id":"agacolombia","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":1722},{"id":"julipalacioc","original_posts":0,"total_reach":0,"tipo_actor":"Externo","interactions_received":360}],"links":[{"source":"tatianaruizber1","target":"agacolombia","weight":216},{"source":"mariangelaarga","target":"julipalacioc","weight":39},{"source":"mariangelaarga","target":"carolin40348729","weight":58},{"source":"mariangelaarga","target":"gloriavasher","weight":73},{"source":"mariangelaarga","target":"dorisbedoya11","weight":110},{"source":"mariangelaarga","target":"hildatamayoberm","weight":88},{"source":"mariangelaarga","target":"agacolombia","weight":180},{"source":"mariangelaarga","target":"fabh98851128","weight":50},{"source":"andreab78281899","target":"dicalaca18","weight":21},{"source":"pintobrun","target":"agacolombia","weight":96},{"source":"dorisbedoya11","target":"agacolombia","weight":343},{"source":"dorisbedoya11","target":"monicasaadex","weight":71},{"source":"mariangelaarga","target":"normaelca856","weight":36},{"source":"mariangelaarga","target":"anacristina6425","weight":23},{"source":"mariangelaarga","target":"nancym875","weight":99},{"source":"mariangelaarga","target":"darcypca","weight":88},{"source":"mariangelaarga","target":"rios_galea53853","weight":52},{"source":"dorisbedoya11","target":"danielsanin","weight":8},{"source":"nancym875","target":"juan_espinalr","weight":80},{"source":"nancym875","target":"jericoavanza","weight":1},{"source":"nancym875","target":"camiparispa","weight":2},{"source":"dorisbedoya11","target":"mineracobreco","weight":20},{"source":"andreab78281899","target":"jericoavanza","weight":15},{"source":"dorisbedoya11","target":"jericoavanza","weight":12},{"source":"dorisbedoya11","target":"gloriavasher","weight":64},{"source":"dorisbedoya11","target":"carolin40348729","weight":115},{"source":"dorisbedoya11","target":"darcypca","weight":49},{"source":"nancym875","target":"dorisbedoya11","weight":15},{"source":"nancym875","target":"darcypca","weight":20},{"source":"nancym875","target":"rios_galea53853","weight":18},{"source":"nancym875","target":"fabh98851128","weight":15},{"source":"dorisbedoya11","target":"surez2mara","weight":21},{"source":"dorisbedoya11","target":"rios_galea53853","weight":16},{"source":"carolin40348729","target":"anacristina6425","weight":18},{"source":"nancym875","target":"anacristina6425","weight":10},{"source":"nancym875","target":"veeduriajerico","weight":15},{"source":"mariangelaarga","target":"elianaporr14167","weight":31},{"source":"kriistina_05","target":"nancym875","weight":40},{"source":"kriistina_05","target":"fabh98851128","weight":14},{"source":"kriistina_05","target":"emmanuel_car23","weight":22},{"source":"kriistina_05","target":"mariangelaarga","weight":28},{"source":"kriistina_05","target":"agacolombia","weight":85},{"source":"mariangelaarga","target":"veeduriajerico","weight":34},{"source":"mariangelaarga","target":"surez2mara","weight":24},{"source":"mariangelaarga","target":"emmanuel_car23","weight":41},{"source":"carolin40348729","target":"agacolombia","weight":49},{"source":"tatianaruizber1","target":"veeduriajerico","weight":31},{"source":"carolin40348729","target":"veeduriajerico","weight":18},{"source":"dorisbedoya11","target":"veeduriajerico","weight":40},{"source":"pintobrun","target":"madrinan_luis","weight":37},{"source":"tatianaruizber1","target":"fabh98851128","weight":33},{"source":"normaelca856","target":"darcypca","weight":1},{"source":"dorisbedoya11","target":"fabh98851128","weight":41},{"source":"mariangelaarga","target":"gloriabhorquez","weight":41},{"source":"nancym875","target":"agacolombia","weight":96},{"source":"carolin40348729","target":"visionjerico","weight":1},{"source":"pintobrun","target":"danielbricen","weight":254},{"source":"pintobrun","target":"visionjerico","weight":10},{"source":"camiparispa","target":"dicalaca18","weight":7},{"source":"camiparispa","target":"julipalacioc","weight":10},{"source":"andreab78281899","target":"julipalacioc","weight":44},{"source":"emmanuel_car23","target":"agacolombia","weight":164},{"source":"tatianaruizber1","target":"mariangelaarga","weight":62},{"source":"camiparispa","target":"andreab78281899","weight":14},{"source":"andreab78281899","target":"veronicaarango_","weight":13},{"source":"anacristina6425","target":"agacolombia","weight":21},{"source":"hildatamayoberm","target":"veeduriajerico","weight":22},{"source":"dorisbedoya11","target":"mariangelaarga","weight":53},{"source":"andreab78281899","target":"veeduriajerico","weight":28},{"source":"mariangelaarga","target":"josemadavilar","weight":14},{"source":"nancym875","target":"mariangelaarga","weight":21},{"source":"carolin40348729","target":"nancym875","weight":1},{"source":"nancym875","target":"pintobrun","weight":6},{"source":"tatianaruizber1","target":"josemadavilar","weight":20},{"source":"dorisbedoya11","target":"elianaporr14167","weight":23},{"source":"dorisbedoya11","target":"josemadavilar","weight":13},{"source":"anacristina6425","target":"veeduriajerico","weight":4},{"source":"pintobrun","target":"carolin40348729","weight":9},{"source":"carolin40348729","target":"pintobrun","weight":8},{"source":"pintobrun","target":"nancym875","weight":5},{"source":"pintobrun","target":"dorisbedoya11","weight":10},{"source":"pintobrun","target":"elianaporr14167","weight":7},{"source":"dorisbedoya11","target":"hildatamayoberm","weight":71},{"source":"nancym875","target":"emmanuel_car23","weight":9},{"source":"nancym875","target":"elianaporr14167","weight":8},{"source":"nancym875","target":"kriistina_05","weight":6},{"source":"pintobrun","target":"darcypca","weight":10},{"source":"pintobrun","target":"hildatamayoberm","weight":7},{"source":"pintobrun","target":"kriistina_05","weight":4},{"source":"kriistina_05","target":"elianaporr14167","weight":7},{"source":"kriistina_05","target":"josemadavilar","weight":5},{"source":"kriistina_05","target":"normaelca856","weight":11},{"source":"kriistina_05","target":"dorisbedoya11","weight":28},{"source":"kriistina_05","target":"rios_galea53853","weight":18},{"source":"kriistina_05","target":"surez2mara","weight":8},{"source":"kriistina_05","target":"tatianaruizber1","weight":11},{"source":"pintobrun","target":"emmanuel_car23","weight":2},{"source":"pintobrun","target":"normaelca856","weight":6},{"source":"pintobrun","target":"surez2mara","weight":2},{"source":"pintobrun","target":"rios_galea53853","weight":3},{"source":"tatianaruizber1","target":"dorisbedoya11","weight":45},{"source":"pintobrun","target":"fabh98851128","weight":3},{"source":"pintobrun","target":"tatianaruizber1","weight":4},{"source":"pintobrun","target":"mariangelaarga","weight":5},{"source":"pintobrun","target":"josemadavilar","weight":6},{"source":"mariangelaarga","target":"tatianaruizber1","weight":21},{"source":"pintobrun","target":"aniabello_r","weight":146},{"source":"carolin40348729","target":"fabh98851128","weight":3},{"source":"carolin40348729","target":"mineracobreco","weight":6},{"source":"tatianaruizber1","target":"surez2mara","weight":11},{"source":"normaelca856","target":"veronicaarango_","weight":2},{"source":"dorisbedoya11","target":"veronicaarango_","weight":23},{"source":"dorisbedoya11","target":"nancym875","weight":20},{"source":"pintobrun","target":"hernancadavidma","weight":72},{"source":"dorisbedoya11","target":"dicalaca18","weight":17},{"source":"dorisbedoya11","target":"dona_pily2","weight":79},{"source":"hildatamayoberm","target":"dorisbedoya11","weight":11},{"source":"elianaporr14167","target":"andresjrendonc","weight":10},{"source":"elianaporr14167","target":"carolin40348729","weight":13},{"source":"elianaporr14167","target":"veeduriajerico","weight":9},{"source":"pintobrun","target":"julipalacioc","weight":43},{"source":"tatianaruizber1","target":"dona_pily2","weight":69},{"source":"dorisbedoya11","target":"juan_espinalr","weight":62},{"source":"normaelca856","target":"veeduriajerico","weight":9},{"source":"carolin40348729","target":"dona_pily2","weight":20},{"source":"carolin40348729","target":"rios_galea53853","weight":1},{"source":"dorisbedoya11","target":"danielbricen","weight":60},{"source":"normaelca856","target":"fabh98851128","weight":4},{"source":"dorisbedoya11","target":"elcolombiano","weight":11},{"source":"pintobrun","target":"dicalaca18","weight":21},{"source":"camiparispa","target":"hernancadavidma","weight":2},{"source":"elianaporr14167","target":"dicalaca18","weight":1},{"source":"normaelca856","target":"ceciliapos44933","weight":1},{"source":"ceciliapos44933","target":"dicalaca18","weight":2},{"source":"dorisbedoya11","target":"madrinan_luis","weight":12},{"source":"dorisbedoya11","target":"anacristina6425","weight":16},{"source":"dorisbedoya11","target":"julipalacioc","weight":57},{"source":"tatianaruizber1","target":"emmanuel_car23","weight":15},{"source":"normaelca856","target":"mariangelaarga","weight":3},{"source":"carolin40348729","target":"mariangelaarga","weight":8},{"source":"dorisbedoya11","target":"gloriabhorquez","weight":23},{"source":"tatianaruizber1","target":"darcypca","weight":23},{"source":"elianaporr14167","target":"agacolombia","weight":47},{"source":"camiparispa","target":"dona_pily2","weight":5},{"source":"elianaporr14167","target":"gloriabhorquez","weight":7},{"source":"tatianaruizber1","target":"gloriabhorquez","weight":19},{"source":"tatianaruizber1","target":"gloriavasher","weight":45},{"source":"nancym875","target":"gloriavasher","weight":19},{"source":"tatianaruizber1","target":"anacristina6425","weight":4},{"source":"mp7717","target":"agacolombia","weight":18},{"source":"hildatamayoberm","target":"gloriavasher","weight":18},{"source":"elianaporr14167","target":"normaelca856","weight":6},{"source":"carolin40348729","target":"tatianaruizber1","weight":1},{"source":"tatianaruizber1","target":"rios_galea53853","weight":13},{"source":"tatianaruizber1","target":"elianaporr14167","weight":13},{"source":"estefanim1998","target":"agacolombia","weight":7},{"source":"elianaporr14167","target":"rios_galea53853","weight":5},{"source":"dorisbedoya11","target":"paolaholguin","weight":22},{"source":"andreab78281899","target":"hernancadavidma","weight":42},{"source":"andreab78281899","target":"danielbricen","weight":11},{"source":"dorisbedoya11","target":"hernancadavidma","weight":62},{"source":"kriistina_05","target":"gloriavasher","weight":21},{"source":"tatianaruizber1","target":"julipalacioc","weight":49},{"source":"hildatamayoberm","target":"rios_galea53853","weight":5},{"source":"normaelca856","target":"agacolombia","weight":41},{"source":"tatianaruizber1","target":"carolin40348729","weight":23},{"source":"nancym875","target":"gloriabhorquez","weight":14},{"source":"nancym875","target":"hildatamayoberm","weight":36},{"source":"nancym875","target":"surez2mara","weight":6},{"source":"carolin40348729","target":"julipalacioc","weight":13},{"source":"tatianaruizber1","target":"nancym875","weight":19},{"source":"dorisbedoya11","target":"normaelca856","weight":32},{"source":"hildatamayoberm","target":"nancym875","weight":6},{"source":"dorisbedoya11","target":"emmanuel_car23","weight":28},{"source":"elianaporr14167","target":"nancym875","weight":3},{"source":"carolin40348729","target":"dorisbedoya11","weight":10},{"source":"carolin40348729","target":"madrinan_luis","weight":3},{"source":"carolin40348729","target":"normaelca856","weight":8},{"source":"tatianaruizber1","target":"normaelca856","weight":20},{"source":"tatianaruizber1","target":"pintobrun","weight":21},{"source":"elianaporr14167","target":"mariangelaarga","weight":9},{"source":"elianaporr14167","target":"pintobrun","weight":3},{"source":"dorisbedoya11","target":"andresjrendonc","weight":49},{"source":"estefanim1998","target":"carolin40348729","weight":4},{"source":"pintobrun","target":"elcolombiano","weight":31},{"source":"emmanuel_car23","target":"mariangelaarga","weight":7},{"source":"camiparispa","target":"ceciliapos44933","weight":1},{"source":"andreab78281899","target":"ceciliapos44933","weight":1},{"source":"hildatamayoberm","target":"mariangelaarga","weight":9},{"source":"carolin40348729","target":"elcolombiano","weight":1},{"source":"normaelca856","target":"carolin40348729","weight":15},{"source":"elianaporr14167","target":"anacristina6425","weight":3},{"source":"elianaporr14167","target":"dorisbedoya11","weight":17},{"source":"normaelca856","target":"surez2mara","weight":1},{"source":"camiparispa","target":"aniabello_r","weight":9},{"source":"andreab78281899","target":"camiparispa","weight":7},{"source":"camiparispa","target":"andresjrendonc","weight":5},{"source":"emmanuel_car23","target":"mineracobreco","weight":3},{"source":"emmanuel_car23","target":"veeduriajerico","weight":12},{"source":"tatianaruizber1","target":"madrinan_luis","weight":4},{"source":"jericoavanza","target":"camiparispa","weight":5},{"source":"normaelca856","target":"dorisbedoya11","weight":7},{"source":"elianaporr14167","target":"jericoavanza","weight":10},{"source":"kriistina_05","target":"veeduriajerico","weight":7},{"source":"tatianaruizber1","target":"mineracobreco","weight":12},{"source":"dorisbedoya11","target":"tatianaruizber1","weight":13},{"source":"pintobrun","target":"andresjrendonc","weight":56},{"source":"hildatamayoberm","target":"agacolombia","weight":74},{"source":"camiparispa","target":"juan_espinalr","weight":5},{"source":"kriistina_05","target":"hildatamayoberm","weight":32},{"source":"andreab78281899","target":"andresjrendonc","weight":10},{"source":"elianaporr14167","target":"julipalacioc","weight":9},{"source":"nancym875","target":"dona_pily2","weight":11},{"source":"nancym875","target":"carolin40348729","weight":14},{"source":"jericoavanza","target":"andreab78281899","weight":3},{"source":"tatianaruizber1","target":"dicalaca18","weight":11},{"source":"tatianaruizber1","target":"andreab78281899","weight":25},{"source":"dorisbedoya11","target":"camiparispa","weight":2},{"source":"dorisbedoya11","target":"andreab78281899","weight":37},{"source":"elianaporr14167","target":"camiparispa","weight":2},{"source":"elianaporr14167","target":"andreab78281899","weight":8},{"source":"elianaporr14167","target":"dona_pily2","weight":10},{"source":"andreab78281899","target":"carolin40348729","weight":28},{"source":"camiparispa","target":"normaelca856","weight":2},{"source":"emmanuel_car23","target":"madrinan_luis","weight":10},{"source":"hildatamayoberm","target":"carolin40348729","weight":14},{"source":"mariangelaarga","target":"dona_pily2","weight":34},{"source":"mariangelaarga","target":"kriistina_05","weight":10},{"source":"jericoavanza","target":"carolin40348729","weight":2},{"source":"kriistina_05","target":"mineracobreco","weight":16},{"source":"emmanuel_car23","target":"hildatamayoberm","weight":4},{"source":"elianaporr14167","target":"gloriavasher","weight":7},{"source":"hildatamayoberm","target":"dona_pily2","weight":13},{"source":"carolin40348729","target":"jericoavanza","weight":2},{"source":"jericoavanza","target":"dona_pily2","weight":1},{"source":"anacristina6425","target":"dona_pily2","weight":1},{"source":"dorisbedoya11","target":"aniabello_r","weight":89},{"source":"tatianaruizber1","target":"jericoavanza","weight":5},{"source":"pintobrun","target":"danielsanin","weight":72},{"source":"anacristina6425","target":"mariangelaarga","weight":2},{"source":"carolin40348729","target":"gloriabhorquez","weight":5},{"source":"normaelca856","target":"elcolombiano","weight":1},{"source":"hildatamayoberm","target":"normaelca856","weight":2},{"source":"pintobrun","target":"dona_pily2","weight":58},{"source":"elianaporr14167","target":"emmanuel_car23","weight":1},{"source":"elianaporr14167","target":"darcypca","weight":6},{"source":"mariangelaarga","target":"dicalaca18","weight":12},{"source":"camiparispa","target":"monicasaadex","weight":1},{"source":"hildatamayoberm","target":"andreab78281899","weight":15},{"source":"carolin40348729","target":"gloriavasher","weight":2},{"source":"camiparispa","target":"veronicaarango_","weight":1},{"source":"tatianaruizber1","target":"kriistina_05","weight":11},{"source":"kriistina_05","target":"darcypca","weight":18},{"source":"tatianaruizber1","target":"andresjrendonc","weight":5},{"source":"tatianaruizber1","target":"hildatamayoberm","weight":11},{"source":"carolin40348729","target":"veronicaarango_","weight":12},{"source":"dorisbedoya11","target":"pintobrun","weight":16},{"source":"hildatamayoberm","target":"gloriabhorquez","weight":6},{"source":"normaelca856","target":"julipalacioc","weight":3},{"source":"emmanuel_car23","target":"gloriabhorquez","weight":4},{"source":"carolin40348729","target":"camiparispa","weight":2},{"source":"camiparispa","target":"elcolombiano","weight":2},{"source":"pintobrun","target":"juan_espinalr","weight":9},{"source":"hildatamayoberm","target":"emmanuel_car23","weight":7},{"source":"mp7717","target":"camiparispa","weight":2},{"source":"nancym875","target":"andresjrendonc","weight":2},{"source":"elianaporr14167","target":"hildatamayoberm","weight":7},{"source":"pintobrun","target":"gloriabhorquez","weight":8},{"source":"camiparispa","target":"jericoavanza","weight":5},{"source":"jericoavanza","target":"elcolombiano","weight":1},{"source":"andreab78281899","target":"elianaporr14167","weight":5},{"source":"kriistina_05","target":"anacristina6425","weight":8},{"source":"normaelca856","target":"anacristina6425","weight":2},{"source":"anacristina6425","target":"dorisbedoya11","weight":3},{"source":"elianaporr14167","target":"fabh98851128","weight":7},{"source":"carolin40348729","target":"surez2mara","weight":2},{"source":"mariangelaarga","target":"pintobrun","weight":12},{"source":"carolin40348729","target":"monicasaadex","weight":1},{"source":"hildatamayoberm","target":"anacristina6425","weight":2},{"source":"hildatamayoberm","target":"monicasaadex","weight":2},{"source":"estefanim1998","target":"julipalacioc","weight":14},{"source":"normaelca856","target":"nancym875","weight":1},{"source":"dorisbedoya11","target":"kriistina_05","weight":3},{"source":"kriistina_05","target":"gloriabhorquez","weight":9},{"source":"andreab78281899","target":"dona_pily2","weight":14},{"source":"carolin40348729","target":"andreab78281899","weight":7},{"source":"hildatamayoberm","target":"mineracobreco","weight":3},{"source":"hildatamayoberm","target":"tatianaruizber1","weight":3},{"source":"emmanuel_car23","target":"carolin40348729","weight":11},{"source":"mariangelaarga","target":"mineracobreco","weight":1},{"source":"tatianaruizber1","target":"criticolombia2","weight":15},{"source":"arcilaerik86831","target":"veeduriajerico","weight":6},{"source":"camiparispa","target":"criticolombia2","weight":9},{"source":"camiparispa","target":"danielbricen","weight":4},{"source":"elianaporr14167","target":"tatianaruizber1","weight":2},{"source":"elianaporr14167","target":"criticolombia2","weight":3},{"source":"hildatamayoberm","target":"dicalaca18","weight":5},{"source":"carolin40348729","target":"hildatamayoberm","weight":7},{"source":"carolin40348729","target":"darcypca","weight":1},{"source":"anacristina6425","target":"gloriabhorquez","weight":1},{"source":"normaelca856","target":"tatianaruizber1","weight":1},{"source":"hildatamayoberm","target":"surez2mara","weight":3},{"source":"nancym875","target":"josemadavilar","weight":7},{"source":"normaelca856","target":"gloriavasher","weight":1},{"source":"pintobrun","target":"criticolombia2","weight":9},{"source":"hildatamayoberm","target":"danielbricen","weight":5},{"source":"natalia73658363","target":"danielbricen","weight":1},{"source":"hildatamayoberm","target":"fabh98851128","weight":3},{"source":"dorisbedoya11","target":"criticolombia2","weight":26},{"source":"normaelca856","target":"mineracobreco","weight":2},{"source":"jericoavanza","target":"danielbricen","weight":3},{"source":"andreab78281899","target":"juan_espinalr","weight":3},{"source":"jericoavanza","target":"agacolombia","weight":2},{"source":"nancym875","target":"danielbricen","weight":3},{"source":"camiparispa","target":"paolaholguin","weight":1},{"source":"emmanuel_car23","target":"danielbricen","weight":2},{"source":"carolin40348729","target":"danielbricen","weight":4},{"source":"carolin40348729","target":"josemadavilar","weight":4},{"source":"carolin40348729","target":"elianaporr14167","weight":3},{"source":"mariangelaarga","target":"andreab78281899","weight":46},{"source":"andreab78281899","target":"rios_galea53853","weight":10},{"source":"andreab78281899","target":"anacristina6425","weight":1},{"source":"andreab78281899","target":"normaelca856","weight":2},{"source":"andreab78281899","target":"criticolombia2","weight":13},{"source":"andreab78281899","target":"hildatamayoberm","weight":16},{"source":"andreab78281899","target":"kriistina_05","weight":11},{"source":"andreab78281899","target":"arcilaerik86831","weight":3},{"source":"andreab78281899","target":"surez2mara","weight":12},{"source":"andreab78281899","target":"fabh98851128","weight":8},{"source":"andreab78281899","target":"mariangelaarga","weight":15},{"source":"tatianaruizber1","target":"danielbricen","weight":9},{"source":"kriistina_05","target":"andreab78281899","weight":17},{"source":"kriistina_05","target":"arcilaerik86831","weight":1},{"source":"kriistina_05","target":"julipalacioc","weight":18},{"source":"kriistina_05","target":"dicalaca18","weight":5},{"source":"kriistina_05","target":"aniabello_r","weight":4},{"source":"pintobrun","target":"arcilaerik86831","weight":1},{"source":"normaelca856","target":"danielbricen","weight":1},{"source":"carlosf83720878","target":"agacolombia","weight":131},{"source":"anacristina6425","target":"carolin40348729","weight":7},{"source":"nancym875","target":"arcilaerik86831","weight":2},{"source":"dorisbedoya11","target":"visionjerico","weight":14},{"source":"hildatamayoberm","target":"visionjerico","weight":9},{"source":"mariangelaarga","target":"visionjerico","weight":38},{"source":"tatianaruizber1","target":"visionjerico","weight":29},{"source":"carlosf83720878","target":"mariangelaarga","weight":15},{"source":"adrianaroj69418","target":"mariangelaarga","weight":25},{"source":"carlosf83720878","target":"hildatamayoberm","weight":23},{"source":"emmanuel_car23","target":"surez2mara","weight":1},{"source":"mp7717","target":"aniabello_r","weight":3},{"source":"carlosf83720878","target":"surez2mara","weight":8},{"source":"carlosf83720878","target":"nancym875","weight":5},{"source":"carlosf83720878","target":"gloriavasher","weight":9},{"source":"carlosf83720878","target":"tatianaruizber1","weight":5},{"source":"carlosf83720878","target":"gloriabhorquez","weight":10},{"source":"adrianaroj69418","target":"agacolombia","weight":110},{"source":"adrianaroj69418","target":"carolin40348729","weight":22},{"source":"adrianaroj69418","target":"tatianaruizber1","weight":7},{"source":"adrianaroj69418","target":"gloriavasher","weight":19},{"source":"adrianaroj69418","target":"surez2mara","weight":7},{"source":"adrianaroj69418","target":"carlosf83720878","weight":20},{"source":"adrianaroj69418","target":"hildatamayoberm","weight":25},{"source":"adrianaroj69418","target":"nancym875","weight":21},{"source":"anacristina6425","target":"hildatamayoberm","weight":1},{"source":"tatianaruizber1","target":"hernancadavidma","weight":18},{"source":"adrianaroj69418","target":"estefanim1998","weight":14},{"source":"carlosf83720878","target":"visionjerico","weight":13},{"source":"pintobrun","target":"gloriavasher","weight":7},{"source":"carolin40348729","target":"emmanuel_car23","weight":1},{"source":"hildatamayoberm","target":"darcypca","weight":8},{"source":"ceciliapos44933","target":"agacolombia","weight":2},{"source":"carlosf83720878","target":"carolin40348729","weight":20},{"source":"adrianaroj69418","target":"normaelca856","weight":10},{"source":"adrianaroj69418","target":"rios_galea53853","weight":10},{"source":"adrianaroj69418","target":"emmanuel_car23","weight":26},{"source":"carlosf83720878","target":"rios_galea53853","weight":3},{"source":"dorisbedoya11","target":"camilopp10","weight":34},{"source":"ceciliapos44933","target":"carolin40348729","weight":3},{"source":"pintobrun","target":"paolaholguin","weight":5},{"source":"hildatamayoberm","target":"criticolombia2","weight":3},{"source":"elianaporr14167","target":"surez2mara","weight":2},{"source":"estefanim1998","target":"criticolombia2","weight":5},{"source":"carlosf83720878","target":"mineracobreco","weight":4},{"source":"estefanim1998","target":"pintobrun","weight":1},{"source":"pintobrun","target":"anacristina6425","weight":2},{"source":"arcilaerik86831","target":"emmanuel_car23","weight":1},{"source":"normaelca856","target":"emmanuel_car23","weight":1},{"source":"nancym875","target":"mineracobreco","weight":5},{"source":"nancym875","target":"tatianaruizber1","weight":3},{"source":"pintobrun","target":"elrepublicano09","weight":11},{"source":"yanetchaurra","target":"agacolombia","weight":13},{"source":"adrianaroj69418","target":"gloriabhorquez","weight":38},{"source":"adrianaroj69418","target":"josemadavilar","weight":13},{"source":"adrianaroj69418","target":"dorisbedoya11","weight":44},{"source":"nancym875","target":"camilopp10","weight":5},{"source":"yanetchaurra","target":"dorisbedoya11","weight":4},{"source":"carlosf83720878","target":"dorisbedoya11","weight":42},{"source":"andreab78281899","target":"camilopp10","weight":79},{"source":"emmanuel_car23","target":"aniabello_r","weight":3},{"source":"pintobrun","target":"carlosf83720878","weight":4},{"source":"carlosf83720878","target":"dicalaca18","weight":6},{"source":"carlosf83720878","target":"aniabello_r","weight":15},{"source":"mariangelaarga","target":"aniabello_r","weight":11},{"source":"nancym875","target":"aniabello_r","weight":5},{"source":"andreab78281899","target":"visionjerico","weight":23},{"source":"nancym875","target":"visionjerico","weight":3},{"source":"yanetchaurra","target":"veeduriajerico","weight":4},{"source":"visionjerico","target":"veeduriajerico","weight":1},{"source":"mariangelaarga","target":"estefanim1998","weight":2},{"source":"andreab78281899","target":"darcypca","weight":19},{"source":"andreab78281899","target":"carlosf83720878","weight":1},{"source":"andreab78281899","target":"gloriavasher","weight":11},{"source":"andreab78281899","target":"tatianaruizber1","weight":4},{"source":"andreab78281899","target":"emmanuel_car23","weight":6},{"source":"andreab78281899","target":"dorisbedoya11","weight":16},{"source":"kriistina_05","target":"visionjerico","weight":17},{"source":"arcilaerik86831","target":"gloriavasher","weight":5},{"source":"hildatamayoberm","target":"estefanim1998","weight":1},{"source":"hildatamayoberm","target":"kriistina_05","weight":4},{"source":"kriistina_05","target":"carolin40348729","weight":3},{"source":"adrianaroj69418","target":"mineracobreco","weight":1},{"source":"carlosf83720878","target":"kriistina_05","weight":3},{"source":"carlosf83720878","target":"estefanim1998","weight":14},{"source":"adrianaroj69418","target":"kriistina_05","weight":7},{"source":"carlosf83720878","target":"darcypca","weight":11},{"source":"adrianaroj69418","target":"darcypca","weight":23},{"source":"hildatamayoberm","target":"carlosf83720878","weight":1},{"source":"mariangelaarga","target":"carlosf83720878","weight":1},{"source":"visionjerico","target":"mariangelaarga","weight":2},{"source":"visionjerico","target":"carlosf83720878","weight":2},{"source":"carlosf83720878","target":"elrepublicano09","weight":4},{"source":"tatianaruizber1","target":"aniabello_r","weight":32},{"source":"carlosf83720878","target":"normaelca856","weight":9},{"source":"kriistina_05","target":"elrepublicano09","weight":4},{"source":"tatianaruizber1","target":"elrepublicano09","weight":12},{"source":"dorisbedoya11","target":"elrepublicano09","weight":12},{"source":"andreab78281899","target":"elrepublicano09","weight":10},{"source":"emmanuel_car23","target":"darcypca","weight":12},{"source":"carlosf83720878","target":"madrinan_luis","weight":6},{"source":"yanetchaurra","target":"visionjerico","weight":12},{"source":"mariangelaarga","target":"camilopp10","weight":33},{"source":"pintobrun","target":"veeduriajerico","weight":2},{"source":"carlosf83720878","target":"emmanuel_car23","weight":15},{"source":"nancym875","target":"normaelca856","weight":2},{"source":"arcilaerik86831","target":"mariangelaarga","weight":1},{"source":"arcilaerik86831","target":"dorisbedoya11","weight":1},{"source":"emmanuel_car23","target":"gloriavasher","weight":1},{"source":"nancym875","target":"paolaholguin","weight":21},{"source":"arcilaerik86831","target":"carolin40348729","weight":6},{"source":"mariangelaarga","target":"hernancadavidma","weight":3},{"source":"nancym875","target":"hernancadavidma","weight":5},{"source":"nancym875","target":"julipalacioc","weight":5},{"source":"hildatamayoberm","target":"aniabello_r","weight":13},{"source":"carlosf83720878","target":"fabh98851128","weight":23},{"source":"andreab78281899","target":"aniabello_r","weight":11},{"source":"carlosf83720878","target":"julipalacioc","weight":16},{"source":"emmanuel_car23","target":"andreab78281899","weight":10},{"source":"hildatamayoberm","target":"camilopp10","weight":7},{"source":"carlosf83720878","target":"adrianaroj69418","weight":6},{"source":"tatianaruizber1","target":"adrianaroj69418","weight":1},{"source":"adrianaroj69418","target":"fabh98851128","weight":20},{"source":"carlosf83720878","target":"andreab78281899","weight":12},{"source":"carlosf83720878","target":"dona_pily2","weight":17},{"source":"carlosf83720878","target":"criticolombia2","weight":11},{"source":"carlosf83720878","target":"juan_espinalr","weight":1},{"source":"adrianaroj69418","target":"dona_pily2","weight":10},{"source":"adrianaroj69418","target":"andreab78281899","weight":25},{"source":"emmanuel_car23","target":"tatianaruizber1","weight":1},{"source":"arcilaerik86831","target":"tatianaruizber1","weight":1},{"source":"arcilaerik86831","target":"nancym875","weight":2},{"source":"arcilaerik86831","target":"dicalaca18","weight":1},{"source":"mariangelaarga","target":"criticolombia2","weight":4},{"source":"andreab78281899","target":"nancym875","weight":1},{"source":"kriistina_05","target":"camilopp10","weight":19},{"source":"nancym875","target":"criticolombia2","weight":3},{"source":"arcilaerik86831","target":"hildatamayoberm","weight":1},{"source":"arcilaerik86831","target":"criticolombia2","weight":4},{"source":"carolin40348729","target":"criticolombia2","weight":4},{"source":"carolin40348729","target":"juan_espinalr","weight":3},{"source":"pintobrun","target":"adrianaroj69418","weight":1},{"source":"emmanuel_car23","target":"julipalacioc","weight":3},{"source":"carlosf83720878","target":"josemadavilar","weight":22},{"source":"carlosf83720878","target":"veeduriajerico","weight":2},{"source":"estefanim1998","target":"camilopp10","weight":8},{"source":"carolin40348729","target":"paolaholguin","weight":6},{"source":"carlosf83720878","target":"camilopp10","weight":10},{"source":"emmanuel_car23","target":"dorisbedoya11","weight":7},{"source":"carlosf83720878","target":"andresjrendonc","weight":6},{"source":"carlosf83720878","target":"hernancadavidma","weight":21},{"source":"emmanuel_car23","target":"camilopp10","weight":5},{"source":"carolin40348729","target":"camilopp10","weight":4},{"source":"hildatamayoberm","target":"julipalacioc","weight":15},{"source":"arcilaerik86831","target":"julipalacioc","weight":1},{"source":"carlosf83720878","target":"pintobrun","weight":11},{"source":"mariangelaarga","target":"elcolombiano","weight":3},{"source":"emmanuel_car23","target":"dona_pily2","weight":7},{"source":"carlosf83720878","target":"elcolombiano","weight":2},{"source":"andreab78281899","target":"estefanim1998","weight":4},{"source":"estefanim1998","target":"gloriavasher","weight":1},{"source":"nancym875","target":"monicasaadex","weight":1},{"source":"kriistina_05","target":"criticolombia2","weight":4},{"source":"estefanim1998","target":"elrepublicano09","weight":3},{"source":"anacristina6425","target":"elrepublicano09","weight":1},{"source":"arcilaerik86831","target":"andresjrendonc","weight":3},{"source":"carolin40348729","target":"dicalaca18","weight":1},{"source":"mariangelaarga","target":"andresjrendonc","weight":3},{"source":"hildatamayoberm","target":"andresjrendonc","weight":4},{"source":"nancym875","target":"andreab78281899","weight":3},{"source":"adrianaroj69418","target":"aniabello_r","weight":8},{"source":"adrianaroj69418","target":"criticolombia2","weight":9},{"source":"estefanim1998","target":"andresjrendonc","weight":1},{"source":"carolin40348729","target":"andresjrendonc","weight":3},{"source":"emmanuel_car23","target":"andresjrendonc","weight":1},{"source":"adrianaroj69418","target":"andresjrendonc","weight":2},{"source":"normaelca856","target":"andresjrendonc","weight":4},{"source":"anacristina6425","target":"andresjrendonc","weight":2},{"source":"kriistina_05","target":"andresjrendonc","weight":7},{"source":"nancym875","target":"madrinan_luis","weight":1},{"source":"pintobrun","target":"veronicaarango_","weight":2},{"source":"estefanim1998","target":"madrinan_luis","weight":1},{"source":"estefanim1998","target":"dicalaca18","weight":2},{"source":"estefanim1998","target":"hernancadavidma","weight":1},{"source":"adrianaroj69418","target":"dicalaca18","weight":9},{"source":"adrianaroj69418","target":"anacristina6425","weight":1},{"source":"adrianaroj69418","target":"elianaporr14167","weight":4},{"source":"carlosf83720878","target":"anacristina6425","weight":5},{"source":"hildatamayoberm","target":"hernancadavidma","weight":8},{"source":"nancym875","target":"veronicaarango_","weight":7},{"source":"veeduriajerico","target":"aniabello_r","weight":1},{"source":"anacristina6425","target":"danielbricen","weight":1},{"source":"estefanim1998","target":"dona_pily2","weight":3},{"source":"estefanim1998","target":"danielbricen","weight":1},{"source":"anacristina6425","target":"emmanuel_car23","weight":1},{"source":"kriistina_05","target":"danielbricen","weight":4},{"source":"adrianaroj69418","target":"hernancadavidma","weight":3},{"source":"adrianaroj69418","target":"julipalacioc","weight":7},{"source":"anacristina6425","target":"camilopp10","weight":1},{"source":"kriistina_05","target":"dona_pily2","weight":14},{"source":"yanetchaurra","target":"carolin40348729","weight":1},{"source":"adrianaroj69418","target":"visionjerico","weight":19},{"source":"anacristina6425","target":"fabh98851128","weight":1},{"source":"emmanuel_car23","target":"pintobrun","weight":1},{"source":"kriistina_05","target":"pintobrun","weight":10},{"source":"anacristina6425","target":"pintobrun","weight":1},{"source":"arcilaerik86831","target":"pintobrun","weight":2},{"source":"normaelca856","target":"pintobrun","weight":2},{"source":"adrianaroj69418","target":"veeduriajerico","weight":2},{"source":"elianaporr14167","target":"visionjerico","weight":4},{"source":"adrianaroj69418","target":"danielbricen","weight":2},{"source":"carlosf83720878","target":"danielbricen","weight":2},{"source":"nancym875","target":"elcolombiano","weight":1},{"source":"kriistina_05","target":"hernancadavidma","weight":8},{"source":"elianaporr14167","target":"hernancadavidma","weight":7},{"source":"emmanuel_car23","target":"criticolombia2","weight":1},{"source":"tatianaruizber1","target":"camilopp10","weight":15},{"source":"elianaporr14167","target":"camilopp10","weight":8},{"source":"veeduriajerico","target":"agacolombia","weight":1},{"source":"visionjerico","target":"julipalacioc","weight":1},{"source":"visionjerico","target":"dicalaca18","weight":1},{"source":"visionjerico","target":"estefanim1998","weight":2},{"source":"visionjerico","target":"criticolombia2","weight":1},{"source":"estefanim1998","target":"visionjerico","weight":2},{"source":"carlosf83720878","target":"elianaporr14167","weight":3},{"source":"normaelca856","target":"estefanim1998","weight":1},{"source":"tatianaruizber1","target":"paolaholguin","weight":2},{"source":"adrianaroj69418","target":"camilopp10","weight":4},{"source":"pintobrun","target":"estefanim1998","weight":1},{"source":"adrianaroj69418","target":"pintobrun","weight":4},{"source":"kriistina_05","target":"elcolombiano","weight":4},{"source":"mp7717","target":"dona_pily2","weight":4},{"source":"carolin40348729","target":"hernancadavidma","weight":8},{"source":"pintobrun","target":"monicasaadex","weight":3},{"source":"emmanuel_car23","target":"visionjerico","weight":6},{"source":"arcilaerik86831","target":"normaelca856","weight":1},{"source":"arcilaerik86831","target":"hernancadavidma","weight":3},{"source":"emmanuel_car23","target":"elianaporr14167","weight":2},{"source":"visionjerico","target":"fabh98851128","weight":1},{"source":"mariangelaarga","target":"arcilaerik86831","weight":1},{"source":"visionjerico","target":"gloriavasher","weight":2},{"source":"visionjerico","target":"hildatamayoberm","weight":2},{"source":"visionjerico","target":"dorisbedoya11","weight":2},{"source":"visionjerico","target":"emmanuel_car23","weight":2},{"source":"mp7717","target":"hildatamayoberm","weight":1},{"source":"mp7717","target":"visionjerico","weight":2},{"source":"arcilaerik86831","target":"camilopp10","weight":1},{"source":"arcilaerik86831","target":"surez2mara","weight":1},{"source":"dorisbedoya11","target":"estefanim1998","weight":2},{"source":"arcilaerik86831","target":"agacolombia","weight":9},{"source":"carlosf83720878","target":"yanetchaurra","weight":1},{"source":"mariangelaarga","target":"danielbricen","weight":4},{"source":"mariangelaarga","target":"yanetchaurra","weight":2},{"source":"elianaporr14167","target":"danielbricen","weight":2},{"source":"elianaporr14167","target":"elcolombiano","weight":1},{"source":"elianaporr14167","target":"aniabello_r","weight":1},{"source":"emmanuel_car23","target":"hernancadavidma","weight":1},{"source":"andreab78281899","target":"gloriabhorquez","weight":4},{"source":"mp7717","target":"elrepublicano09","weight":4},{"source":"yanetchaurra","target":"julipalacioc","weight":4},{"source":"yanetchaurra","target":"darcypca","weight":1},{"source":"yanetchaurra","target":"kriistina_05","weight":1},{"source":"yanetchaurra","target":"gloriabhorquez","weight":4},{"source":"estefanim1998","target":"mineracobreco","weight":1},{"source":"estefanim1998","target":"paolaholguin","weight":1},{"source":"elianaporr14167","target":"paolaholguin","weight":1},{"source":"carlosf83720878","target":"paolaholguin","weight":1},{"source":"kriistina_05","target":"madrinan_luis","weight":1},{"source":"hildatamayoberm","target":"madrinan_luis","weight":2},{"source":"andreab78281899","target":"elcolombiano","weight":2},{"source":"elianaporr14167","target":"veronicaarango_","weight":1},{"source":"tatianaruizber1","target":"veronicaarango_","weight":1},{"source":"ceciliapos44933","target":"dona_pily2","weight":1},{"source":"emmanuel_car23","target":"josemadavilar","weight":1},{"source":"estefanim1998","target":"andreab78281899","weight":2},{"source":"visionjerico","target":"rios_galea53853","weight":1},{"source":"yanetchaurra","target":"josemadavilar","weight":1},{"source":"elianaporr14167","target":"josemadavilar","weight":1},{"source":"tatianaruizber1","target":"elcolombiano","weight":1},{"source":"ceciliapos44933","target":"visionjerico","weight":1},{"source":"elianap_121","target":"visionjerico","weight":7},{"source":"veronicaaf11","target":"emmanuel_car23","weight":1},{"source":"mariangelaarga","target":"elianap_121","weight":5},{"source":"elianap_121","target":"criticolombia2","weight":3},{"source":"elianap_121","target":"julipalacioc","weight":5},{"source":"veronicaaf11","target":"fabh98851128","weight":2},{"source":"veronicaaf11","target":"visionjerico","weight":5},{"source":"veronicaaf11","target":"agacolombia","weight":4},{"source":"emmanuel_car23","target":"elianap_121","weight":1},{"source":"arcilaerik86831","target":"carlosf83720878","weight":1},{"source":"elianap_121","target":"andreab78281899","weight":6},{"source":"elianap_121","target":"veeduriajerico","weight":2},{"source":"veronicaaf11","target":"veeduriajerico","weight":2},{"source":"veronicaaf11","target":"dorisbedoya11","weight":2},{"source":"yanetchaurra","target":"elianap_121","weight":2},{"source":"elianap_121","target":"hernancadavidma","weight":2},{"source":"andreab78281899","target":"elianap_121","weight":2},{"source":"veronicaaf11","target":"andresjrendonc","weight":1},{"source":"veronicaaf11","target":"normaelca856","weight":1},{"source":"tatianaruizber1","target":"elianap_121","weight":4},{"source":"pintobrun","target":"elianap_121","weight":3},{"source":"hildatamayoberm","target":"elianap_121","weight":2},{"source":"elianap_121","target":"agacolombia","weight":11},{"source":"adrianaroj69418","target":"elianap_121","weight":4},{"source":"veronicaaf11","target":"mariangelaarga","weight":2},{"source":"elianap_121","target":"aniabello_r","weight":5},{"source":"elianap_121","target":"dicalaca18","weight":1},{"source":"ceciliapos44933","target":"hernancadavidma","weight":1},{"source":"ceciliapos44933","target":"camilopp10","weight":1},{"source":"ceciliapos44933","target":"veronicaaf11","weight":1},{"source":"ceciliapos44933","target":"veronicaarango_","weight":1},{"source":"visionjerico","target":"dona_pily2","weight":2},{"source":"veronicaaf11","target":"pintobrun","weight":1},{"source":"elianap_121","target":"camilopp10","weight":1},{"source":"visionjerico","target":"hernancadavidma","weight":1},{"source":"adrianaroj69418","target":"arcilaerik86831","weight":1},{"source":"adrianaroj69418","target":"elrepublicano09","weight":3},{"source":"yanetchaurra","target":"hildatamayoberm","weight":2},{"source":"emmanuel_car23","target":"elrepublicano09","weight":1},{"source":"arcilaerik86831","target":"darcypca","weight":3},{"source":"arcilaerik86831","target":"visionjerico","weight":2},{"source":"arcilaerik86831","target":"elrepublicano09","weight":2},{"source":"veronicaaf11","target":"elrepublicano09","weight":1},{"source":"veronicaaf11","target":"carolin40348729","weight":2},{"source":"mariangelaarga","target":"elrepublicano09","weight":9},{"source":"veronicaaf11","target":"darcypca","weight":1},{"source":"carolin40348729","target":"elrepublicano09","weight":3},{"source":"elianap_121","target":"elrepublicano09","weight":4},{"source":"elianap_121","target":"mariangelaarga","weight":1},{"source":"yanetchaurra","target":"rios_galea53853","weight":1},{"source":"hildatamayoberm","target":"josemadavilar","weight":2},{"source":"adrianaroj69418","target":"veronicaaf11","weight":2},{"source":"adrianaroj69418","target":"ceciliapos44933","weight":1},{"source":"elianap_121","target":"darcypca","weight":3},{"source":"arcilaerik86831","target":"estefanim1998","weight":1},{"source":"ceciliapos44933","target":"darcypca","weight":1},{"source":"carolin40348729","target":"veronicaaf11","weight":1},{"source":"ceciliapos44933","target":"andreab78281899","weight":2},{"source":"ceciliapos44933","target":"julipalacioc","weight":1},{"source":"elianap_121","target":"andresjrendonc","weight":3},{"source":"yanetchaurra","target":"dona_pily2","weight":1},{"source":"hildatamayoberm","target":"pintobrun","weight":1},{"source":"ceciliapos44933","target":"yanetchaurra","weight":1},{"source":"yanetchaurra","target":"aniabello_r","weight":2},{"source":"tatianaruizber1","target":"yanetchaurra","weight":1},{"source":"arcilaerik86831","target":"yanetchaurra","weight":1},{"source":"visionjerico","target":"agacolombia","weight":1},{"source":"yanetchaurra","target":"normaelca856","weight":2},{"source":"elianap_121","target":"normaelca856","weight":1},{"source":"dorisbedoya11","target":"elianap_121","weight":1},{"source":"elianap_121","target":"surez2mara","weight":1},{"source":"arcilaerik86831","target":"fabh98851128","weight":1},{"source":"elianap_121","target":"juan_espinalr","weight":2},{"source":"arcilaerik86831","target":"andreab78281899","weight":1},{"source":"arcilaerik86831","target":"josemadavilar","weight":1},{"source":"elianap_121","target":"josemadavilar","weight":1},{"source":"mp7717","target":"darcypca","weight":1},{"source":"elianap_121","target":"elcolombiano","weight":1},{"source":"elianap_121","target":"danielbricen","weight":4},{"source":"mariangelaarga","target":"juan_espinalr","weight":1},{"source":"carlosf83720878","target":"elianap_121","weight":1},{"source":"hildatamayoberm","target":"elrepublicano09","weight":5},{"source":"hildatamayoberm","target":"danielsanin","weight":1},{"source":"mp7717","target":"julipalacioc","weight":3},{"source":"elianap_121","target":"dona_pily2","weight":3},{"source":"mp7717","target":"pintobrun","weight":2},{"source":"yanetchaurra","target":"camilopp10","weight":1},{"source":"emmanuel_car23","target":"normaelca856","weight":1},{"source":"emmanuel_car23","target":"estefanim1998","weight":1},{"source":"carolin40348729","target":"aniabello_r","weight":2},{"source":"estefanim1998","target":"aniabello_r","weight":1},{"source":"elianap_121","target":"pintobrun","weight":2},{"source":"hildatamayoberm","target":"juan_espinalr","weight":1},{"source":"pintobrun","target":"ceciliapos44933","weight":1},{"source":"andreab78281899","target":"danielsanin","weight":1},{"source":"arcilaerik86831","target":"gloriabhorquez","weight":1},{"source":"yanetchaurra","target":"fabh98851128","weight":1},{"source":"yanetchaurra","target":"andresjrendonc","weight":1},{"source":"elianap_121","target":"gloriabhorquez","weight":1},{"source":"adrianaroj69418","target":"paolaholguin","weight":1},{"source":"mp7717","target":"paolaholguin","weight":1},{"source":"mariangelaarga","target":"madrinan_luis","weight":1}]};
+
+// =====================================================================
+// CONFIGURACIÓN VISUAL
+// =====================================================================
+const TIPO_COLORS = {
+  "Empleado / Familiar":  "#f59e0b",
+  "Beneficiaria/o":       "#34d399",
+  "Promotor":             "#a78bfa",
+  "Otros vínculos":       "#fb923c",
+  "No determinado":       "#94a3b8",
+  "Perfil aliado":        "#f472b6"
+};
+
+const NUM_ORBITS    = 4;
+const MAX_PER_ORBIT = [6, 9, 12, 16];
+const MAX_SATELLITES = 40;
+const CENTER_R_BASE = 28;
+const ORBIT_SPEEDS  = [0.00025, 0.00018, 0.00013, 0.00009];
+
+// Usuarios específicos a destacar como Actores Clave
+let KEY_ACTORS = ['agacolombia', 'aniabello_r', 'danielbricen', 'dona_pily2', 'julipalacioc', 'elrepublicano09', 'josemadavilar', 'camiparispa'];
+
+// =====================================================================
+// ESTADO GLOBAL
+// =====================================================================
+let state = {
+  defaultNodeId: null,
+  centerNodeId: null,
+  animFrameId:  null,
+  satellites:   [],
+  startTime:    null,
+  width: 0,
+  height: 0
+};
+
+// =====================================================================
+// ÍNDICES DE DATOS
+// =====================================================================
+const nodeMap = {};
+GRAPH_DATA.nodes.forEach(n => { 
+  // Reclasificación dinámica: Todos los Externos pasan a No determinado
+  if (n.tipo_actor === "Externo") {
+    n.tipo_actor = "No determinado";
+  }
+  nodeMap[n.id] = n; 
+});
+
+// Ordenar ACTORES CLAVE de mayor a menor número de interacciones recibidas
+KEY_ACTORS.sort((a, b) => {
+  const recvA = nodeMap[a] ? (nodeMap[a].interactions_received || 0) : 0;
+  const recvB = nodeMap[b] ? (nodeMap[b].interactions_received || 0) : 0;
+  return recvB - recvA;
+});
+
+const linksFrom = {};
+const linksTo   = {};
+GRAPH_DATA.links.forEach(l => {
+  if (!linksFrom[l.source]) linksFrom[l.source] = [];
+  linksFrom[l.source].push({ target: l.target, weight: l.weight });
+  if (!linksTo[l.target])   linksTo[l.target]   = [];
+  linksTo[l.target].push({ source: l.source, weight: l.weight });
+});
+
+const maxPosts = d3.max(GRAPH_DATA.nodes, d => d.original_posts) || 1;
+const sizeScale = d3.scaleSqrt()
+  .domain([0, maxPosts])
+  .range([4, CENTER_R_BASE]);
+
+const validPosts = GRAPH_DATA.nodes.map(n => n.original_posts).filter(p => p > 0);
+const avgPosts = validPosts.length > 0 ? d3.mean(validPosts) : 1;
+
+const maxReach = d3.max(GRAPH_DATA.nodes, d => d.total_reach) || 1;
+const auraScale = d3.scaleLinear()
+  .domain([0, maxReach])
+  .range([0, 22]);
+
+function buildLegend() {
+  const container = document.getElementById('legend-container');
+  Object.entries(TIPO_COLORS).forEach(([tipo, color]) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${color}"></div><span>${tipo}</span>`;
+    container.appendChild(item);
+  });
+}
+
+function buildKeyActorsNav() {
+  const container = document.getElementById('key-actors-container');
+  container.innerHTML = '<span class="key-actors-label">Nodo clave:</span>';
+  
+  KEY_ACTORS.forEach(actorId => {
+    const btn = document.createElement('button');
+    btn.className = 'key-actor-btn';
+    btn.dataset.id = actorId;
+    btn.innerHTML = `<span class="star">★</span> @${actorId}`;
+    btn.onclick = () => {
+      showInfoCard(actorId); 
+      drawNetwork(actorId);
+    };
+    container.appendChild(btn);
+  });
+}
+
+function fmt(n) {
+  if (n >= 1e6)  return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+  return Math.round(n).toString();
+}
+
+function colorOf(nodeId) {
+  const n = nodeMap[nodeId];
+  if (!n) return TIPO_COLORS["No determinado"];
+  return TIPO_COLORS[n.tipo_actor] || TIPO_COLORS["No determinado"];
+}
+
+function getShapePath(radius, isDiamond) {
+  const area = Math.PI * radius * radius;
+  return d3.symbol().type(isDiamond ? d3.symbolDiamond : d3.symbolCircle).size(area)();
+}
+
+function computeSatellites(centerNodeId) {
+  const amplifiers = (linksTo[centerNodeId] || [])
+    .map(l => ({ nodeId: l.source, weight: l.weight }))
+    .filter(a => a.nodeId !== centerNodeId)
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, MAX_SATELLITES);
+
+  const satellites = [];
+  let idx = 0;
+  for (let orb = 0; orb < NUM_ORBITS && idx < amplifiers.length; orb++) {
+    const cap = MAX_PER_ORBIT[orb];
+    for (let i = 0; i < cap && idx < amplifiers.length; i++, idx++) {
+      const angle0 = (2 * Math.PI * i) / Math.min(cap, amplifiers.length - (idx - i));
+      satellites.push({
+        nodeId:   amplifiers[idx].nodeId,
+        weight:   amplifiers[idx].weight,
+        orbitIdx: orb,
+        angle:    angle0
+      });
+    }
+  }
+  return satellites;
+}
+
+function drawNetwork(centerNodeId) {
+  if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+
+  const resetBtn = document.getElementById('reset-btn');
+  if (centerNodeId === state.defaultNodeId) {
+    resetBtn.classList.remove('visible');
+  } else {
+    resetBtn.classList.add('visible');
+  }
+
+  document.querySelectorAll('.key-actor-btn').forEach(btn => {
+    if (btn.dataset.id === centerNodeId) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+
+  const svg = d3.select('#orbit-svg');
+  const W   = state.width;
+  const H   = state.height;
+  const cx  = W / 2;
+  const cy  = H / 2;
+
+  const maxOrbitR = Math.min(W, H) * 0.44;
+  const orbitRadii = d3.range(NUM_ORBITS).map(i =>
+    maxOrbitR * (0.28 + 0.72 * (i / (NUM_ORBITS - 1)))
+  );
+
+  svg.selectAll('*').remove();
+  const defs = svg.append('defs');
+
+  const bgGrad = defs.append('radialGradient')
+    .attr('id', 'bg-grad')
+    .attr('cx', '50%').attr('cy', '50%')
+    .attr('r', '50%');
+  bgGrad.append('stop').attr('offset', '0%').attr('stop-color', '#0a1929').attr('stop-opacity', 1);
+  bgGrad.append('stop').attr('offset', '100%').attr('stop-color', '#060d1a').attr('stop-opacity', 1);
+
+  svg.append('rect').attr('width', W).attr('height', H).attr('fill', 'url(#bg-grad)');
+
+  function makeGlowFilter(id, color, radius) {
+    const f = defs.append('filter').attr('id', id).attr('x', '-80%').attr('y', '-80%').attr('width', '260%').attr('height', '260%');
+    f.append('feGaussianBlur').attr('in', 'SourceGraphic').attr('stdDeviation', Math.max(1, radius * 0.7));
+    return f;
+  }
+
+  svg.append('circle')
+    .attr('cx', cx).attr('cy', cy).attr('r', 0)
+    .attr('fill', 'none').attr('stroke', colorOf(centerNodeId)).attr('stroke-opacity', 0.4)
+    .attr('class', 'center-pulse')
+    .transition().duration(2000).ease(d3.easeLinear)
+    .attr('r', orbitRadii[0] * 0.45).attr('stroke-opacity', 0);
+
+  orbitRadii.forEach(r => {
+    svg.append('circle').attr('class', 'orbit-ring').attr('cx', cx).attr('cy', cy).attr('r', r);
+  });
+
+  const centerNode = nodeMap[centerNodeId];
+  
+  // NUNCA es diamante si es actor clave
+  const isCenterDiamond = centerNode && centerNode.original_posts === 0 && !KEY_ACTORS.includes(centerNodeId);
+  const centerPosts = (centerNode && centerNode.original_posts > 0) ? centerNode.original_posts : (avgPosts / 2);
+  
+  let centerR    = Math.max(14, sizeScale(centerPosts));
+  if (isCenterDiamond) centerR *= 0.5; // Reducción del tamaño a la mitad
+  const centerColor = colorOf(centerNodeId);
+  const centerAura  = auraScale(centerNode ? centerNode.total_reach : 0);
+
+  makeGlowFilter('glow-center', centerColor, centerAura + 8);
+
+  const centerGroup = svg.append('g')
+    .attr('class', 'center-group')
+    .attr('transform', `translate(${cx},${cy})`);
+
+  if (centerAura > 2) {
+    centerGroup.append('path')
+      .attr('d', getShapePath(centerR + centerAura, isCenterDiamond))
+      .attr('fill', centerColor).attr('opacity', 0.08).attr('filter', 'url(#glow-center)');
+  }
+
+  if (KEY_ACTORS.includes(centerNodeId)) {
+    centerGroup.append('path')
+      .attr('class', 'focus-ring')
+      .attr('d', getShapePath(centerR + 8, false)); // El anillo siempre es circular
+  }
+
+  centerGroup.append('path')
+    .attr('class', 'node-body')
+    .attr('d', getShapePath(centerR, isCenterDiamond))
+    .attr('fill', centerColor).attr('filter', 'url(#glow-center)').attr('opacity', 0.95).style('cursor', 'default');
+
+  centerGroup.append('text')
+    .attr('class', 'node-label center-label')
+    .attr('y', centerR + 9)
+    .text((KEY_ACTORS.includes(centerNodeId) ? '★ @' : '@') + centerNodeId);
+
+  const satellites = computeSatellites(centerNodeId);
+  state.satellites = satellites.map(s => ({
+    ...s,
+    radius: orbitRadii[s.orbitIdx]
+  }));
+  state.centerNodeId = centerNodeId;
+  state.startTime    = performance.now();
+
+  const uniqueSatIds = [...new Set(satellites.map(s => s.nodeId))];
+  uniqueSatIds.forEach(id => {
+    const aura = auraScale(nodeMap[id] ? nodeMap[id].total_reach : 0);
+    makeGlowFilter('glow-' + id, colorOf(id), aura + 4);
+  });
+
+  const satGroups = svg.selectAll('.node-group.satellite')
+    .data(state.satellites, d => d.nodeId + '-' + d.orbitIdx)
+    .enter().append('g')
+    .attr('class', 'node-group satellite')
+    .attr('data-id', d => d.nodeId)
+    .on('click', (event, d) => {
+      event.stopPropagation();
+      showInfoCard(d.nodeId);
+      drawNetwork(d.nodeId);
+    });
+
+  satGroups.append('path')
+    .attr('class', 'node-aura')
+    .attr('d', d => {
+      const n = nodeMap[d.nodeId];
+      const isDiamond = n && n.original_posts === 0 && !KEY_ACTORS.includes(d.nodeId);
+      const p = (n && n.original_posts > 0) ? n.original_posts : (avgPosts / 2);
+      let r = sizeScale(p);
+      if (isDiamond) r *= 0.5; // Reducción del tamaño a la mitad
+      return getShapePath(r + auraScale(n ? n.total_reach : 0), isDiamond);
+    })
+    .attr('fill', d => colorOf(d.nodeId)).attr('opacity', 0.07).attr('filter', d => 'url(#glow-' + d.nodeId + ')');
+
+  satGroups.filter(d => KEY_ACTORS.includes(d.nodeId))
+    .append('path')
+    .attr('class', 'focus-ring')
+    .attr('d', d => {
+      const n = nodeMap[d.nodeId];
+      const p = (n && n.original_posts > 0) ? n.original_posts : (avgPosts / 2);
+      const r = Math.max(4, sizeScale(p));
+      return getShapePath(r + 6, false); // El anillo de actor clave es siempre círculo
+    });
+
+  satGroups.append('path')
+    .attr('class', 'node-body')
+    .attr('d', d => {
+      const n = nodeMap[d.nodeId];
+      const isDiamond = n && n.original_posts === 0 && !KEY_ACTORS.includes(d.nodeId);
+      const p = (n && n.original_posts > 0) ? n.original_posts : (avgPosts / 2);
+      let r = Math.max(4, sizeScale(p));
+      if (isDiamond) r *= 0.5; // Reducción del tamaño a la mitad
+      return getShapePath(r, isDiamond);
+    })
+    .attr('fill', d => colorOf(d.nodeId)).attr('opacity', 0.9);
+
+  satGroups.append('text')
+    .attr('class', 'node-label')
+    .attr('y', d => {
+      const n = nodeMap[d.nodeId];
+      const isDiamond = n && n.original_posts === 0 && !KEY_ACTORS.includes(d.nodeId);
+      const p = (n && n.original_posts > 0) ? n.original_posts : (avgPosts / 2);
+      let r = Math.max(4, sizeScale(p));
+      if (isDiamond) r *= 0.5; // Ajuste de la etiqueta al nuevo tamaño
+      return r + 8;
+    })
+    .text(d => (KEY_ACTORS.includes(d.nodeId) ? '★ @' : '@') + d.nodeId.substring(0, 12));
+
+  const maxWeight = d3.max(satellites, s => s.weight) || 1;
+  const strokeScale = d3.scaleLinear().domain([1, maxWeight]).range([0.3, 2]);
+  const opacScale   = d3.scaleLinear().domain([1, maxWeight]).range([0.06, 0.35]);
+
+  satellites.forEach((s, i) => {
+    svg.insert('line', '.node-group')
+      .attr('class', 'link-line link-' + i)
+      .attr('stroke', colorOf(s.nodeId))
+      .attr('stroke-width', strokeScale(s.weight))
+      .attr('stroke-opacity', opacScale(s.weight))
+      .attr('x1', cx).attr('y1', cy).attr('x2', cx).attr('y2', cy);
+  });
+
+  function animate(timestamp) {
+    const elapsed = timestamp - state.startTime;
+
+    state.satellites.forEach((s, i) => {
+      const angle = s.angle + ORBIT_SPEEDS[s.orbitIdx] * elapsed;
+      const x = cx + s.radius * Math.cos(angle);
+      const y = cy + s.radius * Math.sin(angle);
+
+      svg.selectAll('.satellite').filter((d, j) => j === i)
+        .attr('transform', `translate(${x},${y})`);
+
+      svg.select('.link-' + i)
+        .attr('x2', x).attr('y2', y);
+    });
+
+    state.animFrameId = requestAnimationFrame(animate);
+  }
+
+  svg.selectAll('.satellite')
+    .attr('opacity', 0)
+    .transition().duration(600).delay((d, i) => i * 30)
+    .attr('opacity', 1);
+
+  state.animFrameId = requestAnimationFrame(animate);
+}
+
+// =====================================================================
+// TARJETA DE INFORMACIÓN (AHORA PANEL LATERAL)
+// =====================================================================
+function showInfoCard(nodeId) {
+  const n = nodeMap[nodeId];
+  if (!n) return;
+  const color = colorOf(nodeId);
+
+  document.getElementById('card-user').textContent  = nodeId;
+  document.getElementById('card-posts').textContent = n.original_posts > 0 ? fmt(n.original_posts) : '0';
+  document.getElementById('card-reach').textContent = n.total_reach > 0    ? fmt(n.total_reach)    : '—';
+  document.getElementById('card-recv').textContent  = fmt(n.interactions_received || 0);
+
+  const tipoEl = document.getElementById('card-tipo');
+  tipoEl.textContent  = n.tipo_actor || 'Desconocido';
+  tipoEl.style.color  = color;
+  tipoEl.style.borderColor = color;
+
+  // Ocultar la métrica de interacciones recibidas específicamente si es el nodo mp7717
+  const recvContainer = document.getElementById('stat-recv-container');
+  if (nodeId === 'mp7717') {
+    recvContainer.style.display = 'none';
+  } else {
+    recvContainer.style.display = 'flex';
+  }
+
+  const isKeyActor = KEY_ACTORS.includes(nodeId);
+  const isDiamond = n.original_posts === 0 && !isKeyActor;
+  const statPostsContainer = document.getElementById('stat-posts-container');
+  const statReachContainer = document.getElementById('stat-reach-container');
+  const topContainer = document.getElementById('top-diffusers-container');
+  const topList = document.getElementById('top-diffusers-list');
+  const topLabel = document.querySelector('#top-diffusers-container .stat-label');
+
+  if (isKeyActor) {
+    // Si es Actor Clave, ocultamos las stats inútiles y mostramos la lista top 5 de difusores (los que replican)
+    statPostsContainer.style.display = 'none';
+    statReachContainer.style.display = 'none';
+    topContainer.style.display = 'flex';
+    topLabel.textContent = 'Top 5 Mayores Difusores';
+
+    const incomingLinks = linksTo[nodeId] || [];
+    const top5 = incomingLinks.sort((a, b) => b.weight - a.weight).slice(0, 5);
+
+    topList.innerHTML = '';
+    if (top5.length === 0) {
+      topList.innerHTML = '<span style="font-size:0.7rem; color:var(--text-dim);">Sin difusores directos</span>';
+    } else {
+      top5.forEach(link => {
+        const diffuserColor = colorOf(link.source);
+        topList.innerHTML += `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; background:rgba(255,255,255,0.03); padding: 0.35rem 0.6rem; border-radius:4px; border-left: 3px solid ${diffuserColor};">
+            <span>@${link.source}</span>
+            <span style="font-weight:bold; color:var(--text-primary);">${fmt(link.weight)}</span>
+          </div>
+        `;
+      });
+    }
+  } else if (isDiamond) {
+    // Si es Diamante, mostramos a quiénes amplificaron (conexiones de salida)
+    statPostsContainer.style.display = 'none';
+    statReachContainer.style.display = 'none';
+    topContainer.style.display = 'flex';
+    topLabel.textContent = 'Top 5 Cuentas Más Replicadas';
+
+    const outgoingLinks = linksFrom[nodeId] || [];
+    const top5 = outgoingLinks.sort((a, b) => b.weight - a.weight).slice(0, 5);
+
+    topList.innerHTML = '';
+    if (top5.length === 0) {
+      topList.innerHTML = '<span style="font-size:0.7rem; color:var(--text-dim);">Sin réplicas registradas</span>';
+    } else {
+      top5.forEach(link => {
+        const targetColor = colorOf(link.target);
+        topList.innerHTML += `
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; background:rgba(255,255,255,0.03); padding: 0.35rem 0.6rem; border-radius:4px; border-left: 3px solid ${targetColor};">
+            <span>@${link.target}</span>
+            <span style="font-weight:bold; color:var(--text-primary);">${fmt(link.weight)}</span>
+          </div>
+        `;
+      });
+    }
+  } else {
+    // Si no es Actor Clave ni Diamante, restauramos el comportamiento estándar
+    statPostsContainer.style.display = 'flex';
+    statReachContainer.style.display = 'flex';
+    topContainer.style.display = 'none';
+    
+    document.getElementById('card-posts').textContent = n.original_posts > 0 ? fmt(n.original_posts) : '0';
+    document.getElementById('card-reach').textContent = n.total_reach > 0    ? fmt(n.total_reach)    : '—';
+  }
+
+  const panel = document.getElementById('side-panel');
+  if (!panel.classList.contains('visible')) {
+    panel.classList.add('visible');
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 350);
+  }
+}
+
+function hideInfoCard() {
+  const panel = document.getElementById('side-panel');
+  if (panel.classList.contains('visible')) {
+    panel.classList.remove('visible');
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 350);
+  }
+}
+
+document.getElementById('card-close-btn').addEventListener('click', () => {
+  hideInfoCard();
+  drawNetwork(state.defaultNodeId); 
+});
+
+function updateDimensions() {
+  const container = document.getElementById('viz-container');
+  state.width  = container.clientWidth;
+  state.height = container.clientHeight;
+  d3.select('#orbit-svg')
+    .attr('viewBox', `0 0 ${state.width} ${state.height}`)
+    .attr('preserveAspectRatio', 'xMidYMid meet');
+}
+
+function init() {
+  buildLegend();
+  buildKeyActorsNav();
+
+  state.defaultNodeId = GRAPH_DATA.nodes
+    .reduce((best, n) => (n.interactions_received || 0) > (best.interactions_received || 0) ? n : best)
+    .id;
+
+  document.getElementById('loading').style.display = 'none';
+  updateDimensions();
+  drawNetwork(state.defaultNodeId);
+}
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  hideInfoCard();
+  drawNetwork(state.defaultNodeId);
+});
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    updateDimensions();
+    if (state.centerNodeId) drawNetwork(state.centerNodeId);
+  }, 200);
+});
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
